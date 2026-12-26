@@ -190,7 +190,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- حالة التحميل + شريط التقدم + زر X إلغاء التحميل -->
+        <!-- حالة التحميل + شريط التقدم + زر إلغاء صغير -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -218,17 +218,21 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <ImageButton
+                <TextView
                     android:id="@+id/btnCancelDownload"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
                     android:background="@drawable/bg_pill_youtube"
-                    android:contentDescription="إلغاء التحميل"
-                    android:padding="8dp"
-                    android:src="@android:drawable/ic_menu_close_clear_cancel"
-                    android:visibility="gone"
-                    app:tint="#FF3B30" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:text="إلغاء"
+                    android:textColor="#FF3B30"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <ProgressBar
