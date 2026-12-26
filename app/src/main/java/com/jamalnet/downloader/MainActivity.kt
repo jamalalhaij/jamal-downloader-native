@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -26,6 +27,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
+import java.net.URL
 import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
@@ -34,13 +36,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPaste: MaterialButton
     private lateinit var btnFetch: MaterialButton
     private lateinit var btnInfo: ImageButton
+    private lateinit var btnCancelDownload: ImageButton
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatus: TextView
     private lateinit var layoutFormats: LinearLayout
+    private lateinit var layoutPreview: LinearLayout
+    private lateinit var ivThumbnail: ImageView
+    private lateinit var tvVideoTitle: TextView
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val imageExecutor = Executors.newSingleThreadExecutor()
     private var ytdlInitialized = false
     private var pendingAutoFetchUrl: String? = null
+    private var currentDownloadProcessId: String? = null
 
     private val prefs by lazy { getSharedPreferences("jamal_prefs", Context.MODE_PRIVATE) }
 
@@ -52,15 +60,20 @@ class MainActivity : AppCompatActivity() {
         btnPaste = findViewById(R.id.btnPaste)
         btnFetch = findViewById(R.id.btnFetch)
         btnInfo = findViewById(R.id.btnInfo)
+        btnCancelDownload = findViewById(R.id.btnCancelDownload)
         progressBar = findViewById(R.id.progressBar)
         tvStatus = findViewById(R.id.tvStatus)
         layoutFormats = findViewById(R.id.layoutFormats)
+        layoutPreview = findViewById(R.id.layoutPreview)
+        ivThumbnail = findViewById(R.id.ivThumbnail)
+        tvVideoTitle = findViewById(R.id.tvVideoTitle)
 
         initYoutubeDL(forceUpdate = false)
 
         btnPaste.setOnClickListener { pasteFromClipboard(auto = false) }
         btnFetch.setOnClickListener { fetchFormats() }
         btnInfo.setOnClickListener { showInfoDialog() }
+        btnCancelDownload.setOnClickListener { cancelCurrentDownload() }
 
         if (!handleSharedIntent(intent)) {
             window.decorView.post { pasteFromClipboard(auto = true) }
@@ -158,9 +171,18 @@ class MainActivity : AppCompatActivity() {
         if (!text.isNullOrEmpty()) {
             if (!auto || text.startsWith("http")) {
                 etUrl.setText(text)
-                Toast.makeText(this, "تم لصق الرابط", Toast.LENGTH_SHORT).show()
-                if (ytdlInitialized) {
-                    tvStatus.text = "تم لصق الرابط."
+                if (auto) {
+                    if (ytdlInitialized) {
+                        fetchFormats()
+                    } else {
+                        pendingAutoFetchUrl = text
+                        tvStatus.text = "تم التقاط الرابط، جاري تجهيز المحرك وجلب الجودات..."
+                    }
+                } else {
+                    Toast.makeText(this, "تم لصق الرابط", Toast.LENGTH_SHORT).show()
+                    if (ytdlInitialized) {
+                        fetchFormats()
+                    }
                 }
             }
         } else if (!auto) {
@@ -294,6 +316,22 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun loadThumbnail(thumbUrl: String?) {
+        if (thumbUrl.isNullOrEmpty()) return
+        imageExecutor.execute {
+            try {
+                val stream = URL(thumbUrl).openStream()
+                val bitmap = BitmapFactory.decodeStream(stream)
+                stream.close()
+                if (bitmap != null) {
+                    runOnUiThread {
+                        ivThumbnail.setImageBitmap(bitmap)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     private fun fetchFormats() {
         val url = etUrl.text?.toString()?.trim().orEmpty()
         if (url.isEmpty()) {
@@ -306,6 +344,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         layoutFormats.removeAllViews()
+        layoutPreview.visibility = View.GONE
+        ivThumbnail.setImageDrawable(null)
         btnFetch.isEnabled = false
         progressBar.visibility = View.VISIBLE
         progressBar.isIndeterminate = true
@@ -320,20 +360,27 @@ class MainActivity : AppCompatActivity() {
                     .sortedByDescending { it.height }
 
                 runOnUiThread {
-                    tvStatus.text = "تم العثور على: ${info.title ?: "فيديو"}"
-                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "MP4 - Best", "best[ext=mp4]/best", url, isAudio = false)
-                    addDownloadButton("صوت فقط (Audio)", "M4A", "bestaudio[ext=m4a]/bestaudio/best", url, isAudio = true)
+                    layoutFormats.removeAllViews()
+
+                    val title = info.title ?: "فيديو"
+                    tvVideoTitle.text = title
+                    layoutPreview.visibility = View.VISIBLE
+                    loadThumbnail(info.thumbnail)
+
+                    tvStatus.text = "اختر الجودة المطلوبة للتحميل"
+                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "MP4 - Best", "b[ext=mp4]/b/best", url, isAudio = false)
+                    addDownloadButton("صوت فقط (Audio)", "M4A", "ba[ext=m4a]/ba/best", url, isAudio = true)
 
                     for (f in formats) {
                         if (f.height > 0) {
                             val badge = if (f.height >= 720) "MP4 - HD" else "MP4"
-                            addDownloadButton("جودة ${f.height}p (فيديو + صوت)", badge, f.formatId ?: "best", url, isAudio = false)
+                            addDownloadButton("جودة ${f.height}p (فيديو + صوت)", badge, f.formatId ?: "b[ext=mp4]/b/best", url, isAudio = false)
                         }
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    tvStatus.text = "خطأ أثناء جلب الجودات: ${e.message}"
+                    tvStatus.text = "خطأ أثناء جلب الجودات: ${e.message?.take(120)}"
                 }
             } finally {
                 runOnUiThread {
@@ -395,32 +442,64 @@ class MainActivity : AppCompatActivity() {
         layoutFormats.addView(card)
     }
 
+    private fun cancelCurrentDownload() {
+        val processId = currentDownloadProcessId
+        if (!processId.isNullOrEmpty()) {
+            try {
+                YoutubeDL.getInstance().destroyProcessById(processId)
+            } catch (_: Exception) {}
+            currentDownloadProcessId = null
+        }
+        runOnUiThread {
+            btnCancelDownload.visibility = View.GONE
+            progressBar.visibility = View.GONE
+            progressBar.progress = 0
+            tvStatus.text = "تم إلغاء التحميل."
+            Toast.makeText(this, "تم إلغاء التحميل", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun startDownload(url: String, formatId: String) {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val outFile = File(downloadDir, "Jamal_%(id)s.%(ext)s")
+        val processId = "dl_${System.currentTimeMillis()}"
+        currentDownloadProcessId = processId
 
         progressBar.visibility = View.VISIBLE
         progressBar.isIndeterminate = false
         progressBar.progress = 0
+        btnCancelDownload.visibility = View.VISIBLE
         tvStatus.text = "جاري بدء التحميل..."
 
         executor.execute {
             try {
+                val safeFormat = if (formatId == "b[ext=mp4]/b/best" || formatId == "ba[ext=m4a]/ba/best") {
+                    formatId
+                } else {
+                    "$formatId/b[ext=mp4]/b/best"
+                }
+
                 val request = YoutubeDLRequest(url)
-                request.addOption("-f", formatId)
+                request.addOption("-f", safeFormat)
                 request.addOption("-o", outFile.absolutePath)
                 request.addOption("--restrict-filenames")
+                request.addOption("--no-check-certificates")
+                request.addOption("--extractor-args", "youtube:player_client=android,web")
 
-                YoutubeDL.getInstance().execute(request) { progress, _, line ->
-                    runOnUiThread {
-                        if (progress >= 0) {
-                            progressBar.progress = progress.toInt()
-                            tvStatus.text = "جاري التحميل... ${progress.toInt()}%"
-                        } else {
-                            tvStatus.text = line
+                YoutubeDL.getInstance().execute(request, processId) { progress, _, line ->
+                    if (currentDownloadProcessId == processId) {
+                        runOnUiThread {
+                            if (progress >= 0) {
+                                progressBar.progress = progress.toInt()
+                                tvStatus.text = "جاري التحميل... ${progress.toInt()}%"
+                            } else {
+                                tvStatus.text = line.take(100)
+                            }
                         }
                     }
                 }
+
+                if (currentDownloadProcessId != processId) return@execute
 
                 MediaScannerConnection.scanFile(
                     this@MainActivity,
@@ -430,13 +509,19 @@ class MainActivity : AppCompatActivity() {
                 )
 
                 runOnUiThread {
+                    currentDownloadProcessId = null
+                    btnCancelDownload.visibility = View.GONE
                     progressBar.progress = 100
                     tvStatus.text = "تم التحميل في مجلد Download بنجاح!"
                     Toast.makeText(this, "تم التحميل داخل Download", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
+                if (currentDownloadProcessId != processId) return@execute
                 runOnUiThread {
-                    tvStatus.text = "فشل التحميل: ${e.message}"
+                    currentDownloadProcessId = null
+                    btnCancelDownload.visibility = View.GONE
+                    progressBar.visibility = View.GONE
+                    tvStatus.text = "فشل التحميل: ${e.message?.take(120)}"
                 }
             }
         }
