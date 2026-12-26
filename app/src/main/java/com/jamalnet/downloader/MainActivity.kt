@@ -4,9 +4,12 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
 import android.view.View
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -163,6 +166,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showInfoDialog() {
         val items = arrayOf(
+            "حفظ حالات واتساب (WhatsApp Status)",
             "تحديث محرك التحميل (yt-dlp)",
             "تليجرام (Telegram)",
             "يوتيوب (YouTube)",
@@ -171,18 +175,99 @@ class MainActivity : AppCompatActivity() {
         )
         val urls = arrayOf(
             "",
+            "",
             "https://t.me/kaizen_jamal",
             "https://youtube.com/@JAMALMODS",
             "https://facebook.com/JAMALMODS",
             "https://tiktok.com/@JAMALMODS"
         )
         AlertDialog.Builder(this)
-            .setTitle("تواصل معنا وتابعنا")
+            .setTitle("Jamal Downloader - القائمة")
             .setItems(items) { _, which ->
+                when (which) {
+                    0 -> openWhatsAppStatuses()
+                    1 -> initYoutubeDL(forceUpdate = true)
+                    else -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                }
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun openWhatsAppStatuses() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+            Toast.makeText(this, "اسمح بالوصول للملفات لعرض حالات واتساب", Toast.LENGTH_LONG).show()
+            try {
+                val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
+                intent.data = Uri.parse("package:$packageName")
+                startActivity(intent)
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+            return
+        }
+
+        val paths = listOf(
+            File(Environment.getExternalStorageDirectory(), "Android/media/com.whatsapp/WhatsApp/Media/.Statuses"),
+            File(Environment.getExternalStorageDirectory(), "WhatsApp/Media/.Statuses"),
+            File(Environment.getExternalStorageDirectory(), "Android/media/com.whatsapp.w4b/WhatsApp Business/Media/.Statuses"),
+            File(Environment.getExternalStorageDirectory(), "WhatsApp Business/Media/.Statuses")
+        )
+
+        val statusFiles = paths
+            .filter { it.exists() && it.isDirectory }
+            .flatMap { dir ->
+                dir.listFiles()?.filter { f ->
+                    f.isFile && (f.name.endsWith(".jpg", true) ||
+                            f.name.endsWith(".jpeg", true) ||
+                            f.name.endsWith(".png", true) ||
+                            f.name.endsWith(".mp4", true))
+                }.orEmpty()
+            }
+            .sortedByDescending { it.lastModified() }
+
+        if (statusFiles.isEmpty()) {
+            Toast.makeText(this, "لا توجد حالات حالياً (شاهد الحالات في واتساب أولاً)", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val displayNames = arrayOf("حفظ الكل (${statusFiles.size} حالة)") + statusFiles.map { f ->
+            val type = if (f.name.endsWith(".mp4", true)) "فيديو" else "صورة"
+            "$type - ${f.name}"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("حالات واتساب (${statusFiles.size})")
+            .setItems(displayNames) { _, which ->
+                val outDir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "WhatsAppStatuses"
+                )
+                if (!outDir.exists()) outDir.mkdirs()
+
                 if (which == 0) {
-                    initYoutubeDL(forceUpdate = true)
+                    var count = 0
+                    for (file in statusFiles) {
+                        val dest = File(outDir, file.name)
+                        try {
+                            file.copyTo(dest, overwrite = true)
+                            count++
+                        } catch (_: Exception) {}
+                    }
+                    MediaScannerConnection.scanFile(this, arrayOf(outDir.absolutePath), null, null)
+                    Toast.makeText(this, "تم حفظ $count حالة في Download/WhatsAppStatuses", Toast.LENGTH_LONG).show()
+                    tvStatus.text = "تم حفظ $count حالة واتساب بنجاح."
                 } else {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                    val file = statusFiles[which - 1]
+                    val dest = File(outDir, file.name)
+                    try {
+                        file.copyTo(dest, overwrite = true)
+                        MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
+                        Toast.makeText(this, "تم الحفظ في Download/WhatsAppStatuses", Toast.LENGTH_LONG).show()
+                        tvStatus.text = "تم حفظ الحالة: ${file.name}"
+                    } catch (e: Exception) {
+                        Toast.makeText(this, "فشل الحفظ: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             .setNegativeButton("إغلاق", null)
@@ -209,19 +294,20 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val info = YoutubeDL.getInstance().getInfo(url)
+                // تصفية الجودات المدمجة (صوت + فيديو معاً فقط) لأن FFmpeg غير مدمج
                 val formats = info.formats.orEmpty()
-                    .filter { it.ext == "mp4" || it.ext == "webm" }
+                    .filter { it.ext == "mp4" && it.vcodec != "none" && it.acodec != "none" }
                     .distinctBy { "${it.height}p" }
                     .sortedByDescending { it.height }
 
                 runOnUiThread {
                     tvStatus.text = "تم العثور على: ${info.title ?: "فيديو"}"
-                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "best", url)
-                    addDownloadButton("صوت فقط (Audio)", "bestaudio/best", url)
+                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "best[ext=mp4]/best", url)
+                    addDownloadButton("صوت فقط (Audio)", "bestaudio[ext=m4a]/bestaudio/best", url)
 
                     for (f in formats) {
                         if (f.height > 0) {
-                            addDownloadButton("${f.height}p (${f.ext})", "${f.formatId}+bestaudio/best", url)
+                            addDownloadButton("${f.height}p (فيديو + صوت)", f.formatId ?: "best", url)
                         }
                     }
                 }
@@ -273,6 +359,14 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+
+                // تحديث الاستوديو وواتساب فوراً ليظهر الفيديو الجديد
+                MediaScannerConnection.scanFile(
+                    this@MainActivity,
+                    arrayOf(downloadDir.absolutePath),
+                    null,
+                    null
+                )
 
                 runOnUiThread {
                     progressBar.progress = 100
