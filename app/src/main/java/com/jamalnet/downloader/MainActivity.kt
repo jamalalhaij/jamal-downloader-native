@@ -4,19 +4,23 @@ import android.app.AlertDialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
+import android.view.Gravity
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.yausername.youtubedl_android.YoutubeDL
@@ -135,7 +139,7 @@ class MainActivity : AppCompatActivity() {
                         tvStatus.text = "تم التحديث! المحرك جاهز للتحميل."
                         Toast.makeText(this, "تم تحديث المحرك بنجاح", Toast.LENGTH_SHORT).show()
                     } else {
-                        tvStatus.text = "المحرك جاهز."
+                        tvStatus.text = "المحرك جاهز للتحميل."
                     }
                 }
             } catch (e: Exception) {
@@ -154,7 +158,7 @@ class MainActivity : AppCompatActivity() {
         if (!text.isNullOrEmpty()) {
             if (!auto || text.startsWith("http")) {
                 etUrl.setText(text)
-                Toast.makeText(this, "تم لصق النص", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تم لصق الرابط", Toast.LENGTH_SHORT).show()
                 if (ytdlInitialized) {
                     tvStatus.text = "تم لصق الرابط."
                 }
@@ -165,33 +169,49 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showInfoDialog() {
-        val items = arrayOf(
-            "حفظ حالات واتساب (WhatsApp Status)",
-            "تحديث محرك التحميل (yt-dlp)",
-            "تليجرام (Telegram)",
-            "يوتيوب (YouTube)",
-            "فيسبوك (Facebook)",
-            "تيك توك (TikTok)"
-        )
-        val urls = arrayOf(
-            "",
-            "",
-            "https://t.me/kaizen_jamal",
-            "https://youtube.com/@JAMALMODS",
-            "https://facebook.com/JAMALMODS",
-            "https://tiktok.com/@JAMALMODS"
-        )
-        AlertDialog.Builder(this)
-            .setTitle("Jamal Downloader - القائمة")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> openWhatsAppStatuses()
-                    1 -> initYoutubeDL(forceUpdate = true)
-                    else -> startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
-                }
-            }
-            .setNegativeButton("إغلاق", null)
-            .show()
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.dialog_info, null)
+        dialog.setContentView(view)
+
+        (view.parent as? View)?.setBackgroundColor(Color.TRANSPARENT)
+
+        view.findViewById<View>(R.id.btnInfoWhatsApp).setOnClickListener {
+            dialog.dismiss()
+            openWhatsAppStatuses()
+        }
+        view.findViewById<View>(R.id.btnInfoUpdate).setOnClickListener {
+            dialog.dismiss()
+            initYoutubeDL(forceUpdate = true)
+        }
+        view.findViewById<View>(R.id.btnInfoTelegram).setOnClickListener {
+            dialog.dismiss()
+            openExternalUrl("https://t.me/kaizen_jamal")
+        }
+        view.findViewById<View>(R.id.btnInfoYouTube).setOnClickListener {
+            dialog.dismiss()
+            openExternalUrl("https://youtube.com/@JAMALMODS")
+        }
+        view.findViewById<View>(R.id.btnInfoFacebook).setOnClickListener {
+            dialog.dismiss()
+            openExternalUrl("https://facebook.com/JAMALMODS")
+        }
+        view.findViewById<View>(R.id.btnInfoTikTok).setOnClickListener {
+            dialog.dismiss()
+            openExternalUrl("https://tiktok.com/@JAMALMODS")
+        }
+        view.findViewById<View>(R.id.btnInfoClose).setOnClickListener {
+            dialog.dismiss()
+        }
+
+        dialog.show()
+    }
+
+    private fun openExternalUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: Exception) {
+            Toast.makeText(this, "تعذر فتح الرابط", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun openWhatsAppStatuses() {
@@ -294,7 +314,6 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val info = YoutubeDL.getInstance().getInfo(url)
-                // تصفية الجودات المدمجة (صوت + فيديو معاً فقط) لأن FFmpeg غير مدمج
                 val formats = info.formats.orEmpty()
                     .filter { it.ext == "mp4" && it.vcodec != "none" && it.acodec != "none" }
                     .distinctBy { "${it.height}p" }
@@ -302,12 +321,13 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     tvStatus.text = "تم العثور على: ${info.title ?: "فيديو"}"
-                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "best[ext=mp4]/best", url)
-                    addDownloadButton("صوت فقط (Audio)", "bestaudio[ext=m4a]/bestaudio/best", url)
+                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "MP4 - Best", "best[ext=mp4]/best", url, isAudio = false)
+                    addDownloadButton("صوت فقط (Audio)", "M4A", "bestaudio[ext=m4a]/bestaudio/best", url, isAudio = true)
 
                     for (f in formats) {
                         if (f.height > 0) {
-                            addDownloadButton("${f.height}p (فيديو + صوت)", f.formatId ?: "best", url)
+                            val badge = if (f.height >= 720) "MP4 - HD" else "MP4"
+                            addDownloadButton("جودة ${f.height}p (فيديو + صوت)", badge, f.formatId ?: "best", url, isAudio = false)
                         }
                     }
                 }
@@ -325,12 +345,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun addDownloadButton(label: String, formatId: String, url: String) {
-        val btn = MaterialButton(this).apply {
-            text = "تحميل - $label"
+    private fun addDownloadButton(label: String, badge: String, formatId: String, url: String, isAudio: Boolean) {
+        val density = resources.displayMetrics.density
+        val padH = (14 * density).toInt()
+        val padV = (12 * density).toInt()
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_btn_format)
+            setPadding(padH, padV, padH, padV)
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = (8 * density).toInt()
+            }
             setOnClickListener { startDownload(url, formatId) }
         }
-        layoutFormats.addView(btn)
+
+        val icon = ImageView(this).apply {
+            setImageResource(if (isAudio) R.drawable.ic_audio else R.drawable.ic_download)
+            layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt())
+        }
+
+        val tvLabel = TextView(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = (12 * density).toInt()
+                marginEnd = (8 * density).toInt()
+            }
+        }
+
+        val tvBadge = TextView(this).apply {
+            text = badge
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 11f
+            setBackgroundResource(R.drawable.bg_badge)
+            setPadding((10 * density).toInt(), (4 * density).toInt(), (10 * density).toInt(), (4 * density).toInt())
+        }
+
+        card.addView(icon)
+        card.addView(tvLabel)
+        card.addView(tvBadge)
+        layoutFormats.addView(card)
     }
 
     private fun startDownload(url: String, formatId: String) {
@@ -360,7 +422,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // تحديث الاستوديو وواتساب فوراً ليظهر الفيديو الجديد
                 MediaScannerConnection.scanFile(
                     this@MainActivity,
                     arrayOf(downloadDir.absolutePath),
