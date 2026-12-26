@@ -36,7 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnPaste: MaterialButton
     private lateinit var btnFetch: MaterialButton
     private lateinit var btnInfo: ImageButton
-    private lateinit var btnCancelDownload: ImageButton
+    private lateinit var btnCancelDownload: TextView
     private lateinit var progressBar: ProgressBar
     private lateinit var tvStatus: TextView
     private lateinit var layoutFormats: LinearLayout
@@ -349,15 +349,11 @@ class MainActivity : AppCompatActivity() {
         btnFetch.isEnabled = false
         progressBar.visibility = View.VISIBLE
         progressBar.isIndeterminate = true
-        tvStatus.text = "جاري جلب الجودات..."
+        tvStatus.text = "جاري جلب معلومات الفيديو..."
 
         executor.execute {
             try {
                 val info = YoutubeDL.getInstance().getInfo(url)
-                val formats = info.formats.orEmpty()
-                    .filter { it.ext == "mp4" && it.vcodec != "none" && it.acodec != "none" }
-                    .distinctBy { "${it.height}p" }
-                    .sortedByDescending { it.height }
 
                 runOnUiThread {
                     layoutFormats.removeAllViews()
@@ -368,19 +364,32 @@ class MainActivity : AppCompatActivity() {
                     loadThumbnail(info.thumbnail)
 
                     tvStatus.text = "اختر الجودة المطلوبة للتحميل"
-                    addDownloadButton("أفضل جودة متاحة (فيديو + صوت)", "MP4 - Best", "b[ext=mp4]/b/best", url, isAudio = false)
-                    addDownloadButton("صوت فقط (Audio)", "M4A", "ba[ext=m4a]/ba/best", url, isAudio = true)
-
-                    for (f in formats) {
-                        if (f.height > 0) {
-                            val badge = if (f.height >= 720) "MP4 - HD" else "MP4"
-                            addDownloadButton("جودة ${f.height}p (فيديو + صوت)", badge, f.formatId ?: "b[ext=mp4]/b/best", url, isAudio = false)
-                        }
-                    }
+                    addDownloadButton(
+                        "جودة عالية (فيديو + صوت)",
+                        "HD",
+                        "b[height>=720][ext=mp4]/b[ext=mp4]/b/best",
+                        url,
+                        isAudio = false
+                    )
+                    addDownloadButton(
+                        "جودة خفيفة (توفير الباقة)",
+                        "SD",
+                        "b[height<=480][ext=mp4]/b[height<=480]/b[ext=mp4]/b/best",
+                        url,
+                        isAudio = false
+                    )
+                    addDownloadButton(
+                        "صوت فقط (Audio)",
+                        "M4A",
+                        "ba[ext=m4a]/ba/best",
+                        url,
+                        isAudio = true
+                    )
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    tvStatus.text = "خطأ أثناء جلب الجودات: ${e.message?.take(120)}"
+                    val errorLine = e.message?.lines()?.lastOrNull { it.contains("ERROR", true) } ?: e.message
+                    tvStatus.text = "خطأ أثناء جلب المعلومات: ${errorLine?.take(140)}"
                 }
             } finally {
                 runOnUiThread {
@@ -473,17 +482,12 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val safeFormat = if (formatId == "b[ext=mp4]/b/best" || formatId == "ba[ext=m4a]/ba/best") {
-                    formatId
-                } else {
-                    "$formatId/b[ext=mp4]/b/best"
-                }
-
                 val request = YoutubeDLRequest(url)
-                request.addOption("-f", safeFormat)
+                request.addOption("-f", formatId)
                 request.addOption("-o", outFile.absolutePath)
                 request.addOption("--restrict-filenames")
                 request.addOption("--no-check-certificates")
+                request.addOption("--no-warnings")
                 request.addOption("--extractor-args", "youtube:player_client=android,web")
 
                 YoutubeDL.getInstance().execute(request, processId) { progress, _, line ->
@@ -521,7 +525,8 @@ class MainActivity : AppCompatActivity() {
                     currentDownloadProcessId = null
                     btnCancelDownload.visibility = View.GONE
                     progressBar.visibility = View.GONE
-                    tvStatus.text = "فشل التحميل: ${e.message?.take(120)}"
+                    val errorLine = e.message?.lines()?.lastOrNull { it.contains("ERROR", true) } ?: e.message
+                    tvStatus.text = "فشل التحميل: ${errorLine?.take(140)}"
                 }
             }
         }
