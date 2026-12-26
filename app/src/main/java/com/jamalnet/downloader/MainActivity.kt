@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
 
     private val executor = Executors.newSingleThreadExecutor()
     private var ytdlInitialized = false
+    private var pendingAutoFetchUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,8 +53,37 @@ class MainActivity : AppCompatActivity() {
         btnFetch.setOnClickListener { fetchFormats() }
         btnInfo.setOnClickListener { showInfoDialog() }
 
-        // لصق تلقائي عند فتح التطبيق
-        window.decorView.post { pasteFromClipboard(auto = true) }
+        // التعامل مع الرابط القادم من "مشاركة / إرسال إلى" إن وجد
+        if (!handleSharedIntent(intent)) {
+            // وإلا يلصق تلقائياً من الحافظة عند فتح التطبيق
+            window.decorView.post { pasteFromClipboard(auto = true) }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSharedIntent(intent)
+    }
+
+    private fun handleSharedIntent(intent: Intent?): Boolean {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+            val urlRegex = Regex("""https?://\S+""")
+            val extractedUrl = urlRegex.find(sharedText)?.value ?: sharedText
+            if (extractedUrl.startsWith("http")) {
+                etUrl.setText(extractedUrl)
+                Toast.makeText(this, "تم استلام الرابط من المشاركة", Toast.LENGTH_SHORT).show()
+                if (ytdlInitialized) {
+                    fetchFormats()
+                } else {
+                    pendingAutoFetchUrl = extractedUrl
+                    tvStatus.text = "تم استلام الرابط، جاري تجهيز المحرك لجلب الجودات..."
+                }
+                return true
+            }
+        }
+        return false
     }
 
     private fun initYoutubeDL() {
@@ -61,6 +91,13 @@ class MainActivity : AppCompatActivity() {
             try {
                 YoutubeDL.getInstance().init(applicationContext)
                 ytdlInitialized = true
+                runOnUiThread {
+                    if (!pendingAutoFetchUrl.isNullOrEmpty()) {
+                        etUrl.setText(pendingAutoFetchUrl)
+                        pendingAutoFetchUrl = null
+                        fetchFormats()
+                    }
+                }
             } catch (e: Exception) {
                 runOnUiThread {
                     tvStatus.text = "خطأ في تهيئة المحرك: ${e.message}"
