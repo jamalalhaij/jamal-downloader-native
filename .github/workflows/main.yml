@@ -15,9 +15,6 @@ jobs:
 
       - name: Fix file names if needed
         run: |
-          echo "=== Files before fix ==="
-          ls -la
-          # إزالة أي مسافات أو امتدادات خاطئة حول settings.gradle و build.gradle
           for f in settings.gradle*; do
             if [ "$f" != "settings.gradle" ] && [ "$f" != "settings.gradle.kts" ]; then
               mv "$f" settings.gradle
@@ -28,8 +25,13 @@ jobs:
               mv "$f" build.gradle
             fi
           done
-          echo "=== Files after fix ==="
-          ls -la
+          if [ -d app ]; then
+            for f in app/build.gradle*; do
+              if [ "$f" != "app/build.gradle" ] && [ "$f" != "app/build.gradle.kts" ]; then
+                mv "$f" app/build.gradle
+              fi
+            done
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
