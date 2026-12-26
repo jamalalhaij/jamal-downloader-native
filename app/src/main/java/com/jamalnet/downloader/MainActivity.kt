@@ -48,6 +48,56 @@ class MainActivity : AppCompatActivity() {
         layoutFormats = findViewById(R.id.layoutFormats)
 
         initYoutubeDL()
+package com.jamalnet.downloader
+
+import android.app.AlertDialog
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Environment
+import android.view.View
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.textfield.TextInputEditText
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import java.util.concurrent.Executors
+
+class MainActivity : AppCompatActivity() {
+
+    private lateinit var etUrl: TextInputEditText
+    private lateinit var btnPaste: MaterialButton
+    private lateinit var btnFetch: MaterialButton
+    private lateinit var btnInfo: ImageButton
+    private lateinit var progressBar: ProgressBar
+    private lateinit var tvStatus: TextView
+    private lateinit var layoutFormats: LinearLayout
+
+    private val executor = Executors.newSingleThreadExecutor()
+    private var ytdlInitialized = false
+    private var pendingAutoFetchUrl: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_main)
+
+        etUrl = findViewById(R.id.etUrl)
+        btnPaste = findViewById(R.id.btnPaste)
+        btnFetch = findViewById(R.id.btnFetch)
+        btnInfo = findViewById(R.id.btnInfo)
+        progressBar = findViewById(R.id.progressBar)
+        tvStatus = findViewById(R.id.tvStatus)
+        layoutFormats = findViewById(R.id.layoutFormats)
+
+        initYoutubeDL()
 
         btnPaste.setOnClickListener { pasteFromClipboard(auto = false) }
         btnFetch.setOnClickListener { fetchFormats() }
@@ -78,7 +128,7 @@ class MainActivity : AppCompatActivity() {
                     fetchFormats()
                 } else {
                     pendingAutoFetchUrl = extractedUrl
-                    tvStatus.text = "تم استلام الرابط، جاري تجهيز المحرك لجلب الجودات..."
+                    tvStatus.text = "تم استلام الرابط، جاري تجهيز وتحديث المحرك..."
                 }
                 return true
             }
@@ -90,12 +140,23 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 YoutubeDL.getInstance().init(applicationContext)
+                runOnUiThread {
+                    tvStatus.text = "جاري تحديث محرك التحميل..."
+                }
+                // تحديث yt-dlp تلقائياً في الخلفية ليتجاوز أخطاء يوتيوب وفيسبوك
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+                } catch (_: Exception) {
+                    // يتجاهل خطأ التحديث إذا لم يتوفر نت
+                }
                 ytdlInitialized = true
                 runOnUiThread {
                     if (!pendingAutoFetchUrl.isNullOrEmpty()) {
                         etUrl.setText(pendingAutoFetchUrl)
                         pendingAutoFetchUrl = null
                         fetchFormats()
+                    } else {
+                        tvStatus.text = "المحرك جاهز."
                     }
                 }
             } catch (e: Exception) {
