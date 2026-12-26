@@ -13,25 +13,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fix file names if needed
+      - name: Fix trailing spaces in all filenames
         run: |
-          for f in settings.gradle*; do
-            if [ "$f" != "settings.gradle" ] && [ "$f" != "settings.gradle.kts" ]; then
-              mv "$f" settings.gradle
-            fi
-          done
-          for f in build.gradle*; do
-            if [ "$f" != "build.gradle" ] && [ "$f" != "build.gradle.kts" ]; then
-              mv "$f" build.gradle
-            fi
-          done
-          if [ -d app ]; then
-            for f in app/build.gradle*; do
-              if [ "$f" != "app/build.gradle" ] && [ "$f" != "app/build.gradle.kts" ]; then
-                mv "$f" app/build.gradle
+          find . -depth -not -path './.git*' -name '* ' -exec bash -c '
+            for f; do
+              clean="${f%"${f##*[![:space:]]}"}"
+              if [ "$f" != "$clean" ]; then
+                echo "Renaming: [$f] -> [$clean]"
+                mv -v "$f" "$clean"
               fi
             done
-          fi
+          ' bash {} +
           cat << 'EOF' > gradle.properties
           org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           android.useAndroidX=true
