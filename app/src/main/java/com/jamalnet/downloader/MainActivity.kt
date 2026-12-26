@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
     private var ytdlInitialized = false
     private var pendingAutoFetchUrl: String? = null
 
+    private val prefs by lazy { getSharedPreferences("jamal_prefs", Context.MODE_PRIVATE) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -47,15 +49,13 @@ class MainActivity : AppCompatActivity() {
         tvStatus = findViewById(R.id.tvStatus)
         layoutFormats = findViewById(R.id.layoutFormats)
 
-        initYoutubeDL()
+        initYoutubeDL(forceUpdate = false)
 
         btnPaste.setOnClickListener { pasteFromClipboard(auto = false) }
         btnFetch.setOnClickListener { fetchFormats() }
         btnInfo.setOnClickListener { showInfoDialog() }
 
-        // التعامل مع الرابط القادم من "مشاركة / إرسال إلى" إن وجد
         if (!handleSharedIntent(intent)) {
-            // وإلا يلصق تلقائياً من الحافظة عند فتح التطبيق
             window.decorView.post { pasteFromClipboard(auto = true) }
         }
     }
@@ -78,7 +78,7 @@ class MainActivity : AppCompatActivity() {
                     fetchFormats()
                 } else {
                     pendingAutoFetchUrl = extractedUrl
-                    tvStatus.text = "تم استلام الرابط، جاري تجهيز وتحديث المحرك..."
+                    tvStatus.text = "تم استلام الرابط، يرجى الانتظار قليلاً..."
                 }
                 return true
             }
@@ -86,31 +86,59 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
-    private fun initYoutubeDL() {
+    private fun initYoutubeDL(forceUpdate: Boolean) {
+        val isFirstRun = !prefs.getBoolean("ytdl_updated_once", false)
+        val shouldUpdate = forceUpdate || isFirstRun
+
+        runOnUiThread {
+            if (shouldUpdate) {
+                btnFetch.isEnabled = false
+                progressBar.visibility = View.VISIBLE
+                progressBar.isIndeterminate = true
+                tvStatus.text = "يرجى الانتظار قليلاً، جاري تحميل آخر تحديثات يوتيوب وفيسبوك..."
+            }
+        }
+
         executor.execute {
             try {
-                YoutubeDL.getInstance().init(applicationContext)
-                runOnUiThread {
-                    tvStatus.text = "جاري تحديث محرك التحميل..."
+                if (!ytdlInitialized) {
+                    YoutubeDL.getInstance().init(applicationContext)
                 }
-                // تحديث yt-dlp تلقائياً في الخلفية ليتجاوز أخطاء يوتيوب وفيسبوك
-                try {
-                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                } catch (_: Exception) {
-                    // يتجاهل خطأ التحديث إذا لم يتوفر نت
+
+                if (shouldUpdate) {
+                    try {
+                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
+                        prefs.edit().putBoolean("ytdl_updated_once", true).apply()
+                    } catch (_: Exception) {
+                        runOnUiThread {
+                            if (forceUpdate) {
+                                Toast.makeText(this, "تعذر التحديث، تأكد من اتصال الإنترنت", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 }
+
                 ytdlInitialized = true
                 runOnUiThread {
+                    btnFetch.isEnabled = true
+                    progressBar.visibility = View.GONE
+                    progressBar.isIndeterminate = false
+
                     if (!pendingAutoFetchUrl.isNullOrEmpty()) {
                         etUrl.setText(pendingAutoFetchUrl)
                         pendingAutoFetchUrl = null
                         fetchFormats()
+                    } else if (shouldUpdate) {
+                        tvStatus.text = "تم التحديث! المحرك جاهز للتحميل."
+                        Toast.makeText(this, "تم تحديث المحرك بنجاح", Toast.LENGTH_SHORT).show()
                     } else {
                         tvStatus.text = "المحرك جاهز."
                     }
                 }
             } catch (e: Exception) {
                 runOnUiThread {
+                    btnFetch.isEnabled = true
+                    progressBar.visibility = View.GONE
                     tvStatus.text = "خطأ في تهيئة المحرك: ${e.message}"
                 }
             }
@@ -124,7 +152,9 @@ class MainActivity : AppCompatActivity() {
             if (!auto || text.startsWith("http")) {
                 etUrl.setText(text)
                 Toast.makeText(this, "تم لصق النص", Toast.LENGTH_SHORT).show()
-                tvStatus.text = "تم لصق الرابط."
+                if (ytdlInitialized) {
+                    tvStatus.text = "تم لصق الرابط."
+                }
             }
         } else if (!auto) {
             Toast.makeText(this, "الحافظة فارغة", Toast.LENGTH_SHORT).show()
@@ -133,12 +163,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun showInfoDialog() {
         val items = arrayOf(
+            "تحديث محرك التحميل (yt-dlp)",
             "تليجرام (Telegram)",
             "يوتيوب (YouTube)",
             "فيسبوك (Facebook)",
             "تيك توك (TikTok)"
         )
         val urls = arrayOf(
+            "",
             "https://t.me/kaizen_jamal",
             "https://youtube.com/@JAMALMODS",
             "https://facebook.com/JAMALMODS",
@@ -147,7 +179,11 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("تواصل معنا وتابعنا")
             .setItems(items) { _, which ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                if (which == 0) {
+                    initYoutubeDL(forceUpdate = true)
+                } else {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                }
             }
             .setNegativeButton("إغلاق", null)
             .show()
