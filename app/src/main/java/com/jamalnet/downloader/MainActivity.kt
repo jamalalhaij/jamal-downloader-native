@@ -503,6 +503,9 @@ class MainActivity : AppCompatActivity() {
                     }
                     "Audio" -> {
                         request.addOption("-f", "ba/b")
+                        request.addOption("--extract-audio")
+                        request.addOption("--audio-format", "mp3")
+                        request.addOption("--audio-quality", "0")
                     }
                     else -> {
                         request.addOption("-f", formatId)
@@ -517,7 +520,11 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--no-overwrites")
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
-                request.addOption("--socket-timeout", "30")
+                if (url.contains("tiktok.com", ignoreCase = true)) {
+                    request.addOption("--socket-timeout", "60")
+                } else {
+                    request.addOption("--socket-timeout", "30")
+                }
                 request.addOption("--retries", "5")
                 request.addOption("--fragment-retries", "15")
                 request.addOption("--force-ipv4")
@@ -525,6 +532,7 @@ class MainActivity : AppCompatActivity() {
                 when {
                     url.contains("tiktok.com", ignoreCase = true) -> {
                         request.addOption("--add-header", "Referer: https://www.tiktok.com/")
+                        request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
                     }
                     url.contains("facebook.com", ignoreCase = true) || url.contains("fb.watch", ignoreCase = true) -> {
                         request.addOption("--add-header", "Referer: https://www.facebook.com/")
