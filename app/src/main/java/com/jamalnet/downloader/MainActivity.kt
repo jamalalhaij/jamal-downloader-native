@@ -29,7 +29,9 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -50,6 +52,17 @@ class MainActivity : AppCompatActivity() {
     private var ytdlInitialized = false
     private var pendingAutoFetchUrl: String? = null
     private var currentDownloadProcessId: String? = null
+
+    private data class TikTokInfo(
+        val title: String,
+        val cover: String,
+        val play: String,
+        val hdplay: String,
+        val music: String
+    )
+
+    private var cachedTikTokInfo: TikTokInfo? = null
+    private var lastFetchedTikTokUrl: String? = null
 
     private val prefs by lazy { getSharedPreferences("jamal_prefs", Context.MODE_PRIVATE) }
 
@@ -318,6 +331,151 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun fetchTikTokInfo(url: String): TikTokInfo? {
+        var connection: HttpURLConnection? = null
+        try {
+            val apiUrl = "https://www.tikwm.com/api/url=" + URLEncoder.encode(url, "UTF-8")
+            val urlObj = URL(apiUrl)
+            connection = (urlObj.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                connectTimeout = 15000
+                readTimeout = 15000
+                connect()
+            }
+
+            if (connection.responseCode != 200) return null
+
+            val responseString = connection.inputStream.bufferedReader().use { it.readText() }
+            val jsonObj = JSONObject(responseString)
+            val code = jsonObj.optInt("code", -1)
+            if (code != 0) return null
+
+            val dataObj = jsonObj.optJSONObject("data") ?: return null
+            val title = dataObj.optString("title", "TikTok Video")
+            val cover = dataObj.optString("cover", "")
+            val play = dataObj.optString("play", "")
+            val hdplay = dataObj.optString("hdplay", "")
+            val music = dataObj.optString("music", "")
+
+            return TikTokInfo(title, cover, play, hdplay, music)
+        } catch (e: Exception) {
+            return null
+        } finally {
+            try { connection?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun getSafeTitle(title: String): String {
+        val sanitized = title.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_").trim()
+        return if (sanitized.isEmpty()) "tiktok_video" else sanitized.take(100)
+    }
+
+    private fun downloadFileDirectly(fileUrl: String, outputFile: File, processId: String, qualityLabel: String) {
+        if (fileUrl.isEmpty()) {
+            runOnUiThread {
+                currentDownloadProcessId = null
+                btnCancelDownload.visibility = View.GONE
+                progressBar.visibility = View.GONE
+                tvStatus.text = "فشل التحميل: رابط التحميل غير متوفر"
+            }
+            return
+        }
+
+        var connection: HttpURLConnection? = null
+        var inputStream: java.io.InputStream? = null
+        var outputStream: java.io.FileOutputStream? = null
+        try {
+            val urlObj = URL(fileUrl)
+            connection = (urlObj.openConnection() as HttpURLConnection).apply {
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                connectTimeout = 30000
+                readTimeout = 30000
+                connect()
+            }
+
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) {
+                throw RuntimeException("HTTP error code: $responseCode")
+            }
+
+            val fileLength = connection.contentLength
+            inputStream = connection.inputStream
+            outputStream = java.io.FileOutputStream(outputFile)
+
+            val data = ByteArray(8192)
+            var total: Long = 0
+            var count: Int
+            var lastProgress = -1
+
+            while (true) {
+                if (currentDownloadProcessId != processId) {
+                    break
+                }
+                count = inputStream.read(data)
+                if (count == -1) break
+                total += count.toLong()
+                outputStream.write(data, 0, count)
+
+                if (fileLength > 0) {
+                    val progress = ((total * 100) / fileLength).toInt()
+                    if (progress != lastProgress) {
+                        lastProgress = progress
+                        runOnUiThread {
+                            if (currentDownloadProcessId == processId) {
+                                progressBar.progress = progress
+                                tvStatus.text = "جاري التحميل ($qualityLabel)... $progress%"
+                            }
+                        }
+                    }
+                } else {
+                    runOnUiThread {
+                        if (currentDownloadProcessId == processId) {
+                            progressBar.isIndeterminate = true
+                            tvStatus.text = "جاري التحميل ($qualityLabel)... ${total / 1024} KB"
+                        }
+                    }
+                }
+            }
+
+            outputStream.flush()
+
+            if (currentDownloadProcessId == processId) {
+                MediaScannerConnection.scanFile(
+                    this@MainActivity,
+                    arrayOf(outputFile.absolutePath),
+                    null,
+                    null
+                )
+                runOnUiThread {
+                    currentDownloadProcessId = null
+                    btnCancelDownload.visibility = View.GONE
+                    progressBar.visibility = View.GONE
+                    progressBar.isIndeterminate = false
+                    progressBar.progress = 100
+                    tvStatus.text = "تم التحميل في مجلد Download بنجاح!"
+                    Toast.makeText(this@MainActivity, "تم التحميل داخل Download", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (e: Exception) {
+            if (currentDownloadProcessId != processId) {
+                return
+            }
+            runOnUiThread {
+                currentDownloadProcessId = null
+                btnCancelDownload.visibility = View.GONE
+                progressBar.visibility = View.GONE
+                progressBar.isIndeterminate = false
+                val errorMsg = e.message ?: "خطأ غير معروف"
+                tvStatus.text = "فشل التحميل: ${errorMsg.take(140)}"
+            }
+        } finally {
+            try { inputStream?.close() } catch (_: Exception) {}
+            try { outputStream?.close() } catch (_: Exception) {}
+            try { connection?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
     private fun loadThumbnail(thumbUrl: String?) {
         if (thumbUrl.isNullOrEmpty()) return
         imageExecutor.execute {
@@ -355,6 +513,48 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
+                if (url.contains("tiktok.com", ignoreCase = true)) {
+                    val tikInfo = fetchTikTokInfo(url)
+                    if (tikInfo != null) {
+                        cachedTikTokInfo = tikInfo
+                        lastFetchedTikTokUrl = url
+                        runOnUiThread {
+                            layoutFormats.removeAllViews()
+                            tvVideoTitle.text = tikInfo.title
+                            layoutPreview.visibility = View.VISIBLE
+                            loadThumbnail(tikInfo.cover)
+
+                            tvStatus.text = "اختر الجودة المطلوبة للتحميل"
+                            addDownloadButton(
+                                "جودة عالية (فيديو + صوت)",
+                                "HD",
+                                "HD",
+                                url,
+                                isAudio = false,
+                                qualityLabel = "HD"
+                            )
+                            addDownloadButton(
+                                "جودة خفيفة (توفير الباقة)",
+                                "SD",
+                                "SD",
+                                url,
+                                isAudio = false,
+                                qualityLabel = "SD"
+                            )
+                            addDownloadButton(
+                                "صوت فقط (Audio)",
+                                "Audio",
+                                "Audio",
+                                url,
+                                isAudio = true,
+                                qualityLabel = "Audio"
+                            )
+                        }
+                        return@execute
+                    }
+                    // Fall back to yt-dlp if TikWM API fails
+                }
+
                 val infoRequest = YoutubeDLRequest(url)
                 infoRequest.addOption("--ignore-no-formats-error")
                 infoRequest.addOption("--no-check-formats")
@@ -478,7 +678,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun startDownload(url: String, formatId: String, isAudio: Boolean = false, qualityLabel: String = "HD") {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val outFile = File(downloadDir, "%(title).100s_%(id)s_$qualityLabel.%(ext)s")
         val processId = "dl_${System.currentTimeMillis()}"
         currentDownloadProcessId = processId
 
@@ -490,6 +689,28 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
+                if (url.contains("tiktok.com", ignoreCase = true)) {
+                    val tikInfo = if (cachedTikTokInfo != null && lastFetchedTikTokUrl == url) {
+                        cachedTikTokInfo
+                    } else {
+                        fetchTikTokInfo(url)
+                    }
+
+                    if (tikInfo != null) {
+                        val safeTitle = getSafeTitle(tikInfo.title)
+                        val (fileUrl, ext, suffix) = when (qualityLabel) {
+                            "Audio" -> Triple(tikInfo.music, "mp3", "Audio")
+                            "HD" -> Triple(if (tikInfo.hdplay.isNotEmpty()) tikInfo.hdplay else tikInfo.play, "mp4", "HD")
+                            else -> Triple(tikInfo.play, "mp4", "SD")
+                        }
+                        val outFile = File(downloadDir, "${safeTitle}_$suffix.$ext")
+                        downloadFileDirectly(fileUrl, outFile, processId, qualityLabel)
+                        return@execute
+                    }
+                    // Fallback to yt-dlp if TikWM API fails
+                }
+
+                val outFile = File(downloadDir, "%(title).100s_%(id)s_$qualityLabel.%(ext)s")
                 val request = YoutubeDLRequest(url)
                 val ffmpegAvailable = File(filesDir, "youtubedl/ffmpeg").exists()
 
