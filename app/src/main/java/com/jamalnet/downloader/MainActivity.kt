@@ -1,4 +1,5 @@
 package com.jamalnet.downloader
+import java.net.HttpURLConnection
 
 import android.app.AlertDialog
 import android.content.ClipboardManager
