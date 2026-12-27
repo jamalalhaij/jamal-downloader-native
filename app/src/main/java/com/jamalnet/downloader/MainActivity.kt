@@ -489,6 +489,22 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
                 request.addOption("--extractor-args", "youtube:player_client=android,web")
+                request.addOption("--socket-timeout", "30")
+                request.addOption("--retries", "15")
+                request.addOption("--fragment-retries", "15")
+                request.addOption("--force-ipv4")
+
+                when {
+                    url.contains("tiktok.com", ignoreCase = true) -> {
+                        request.addOption("--add-header", "Referer: https://www.tiktok.com/")
+                    }
+                    url.contains("facebook.com", ignoreCase = true) || url.contains("fb.watch", ignoreCase = true) -> {
+                        request.addOption("--add-header", "Referer: https://www.facebook.com/")
+                    }
+                    url.contains("instagram.com", ignoreCase = true) -> {
+                        request.addOption("--add-header", "Referer: https://www.instagram.com/")
+                    }
+                }
 
                 YoutubeDL.getInstance().execute(request, processId) { progress, _, line ->
                     if (currentDownloadProcessId == processId) {
