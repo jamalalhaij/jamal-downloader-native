@@ -367,21 +367,21 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة عالية (فيديو + صوت)",
                         "HD",
-                        "b[height>=720][ext=mp4]/b[ext=mp4]/b/best",
+                        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best",
                         url,
                         isAudio = false
                     )
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
-                        "b[height<=480][ext=mp4]/b[height<=480]/b[ext=mp4]/b/best",
+                        "best[height<=480][ext=mp4]/best[height<=480]/worst[ext=mp4]/best",
                         url,
                         isAudio = false
                     )
                     addDownloadButton(
                         "صوت فقط (Audio)",
                         "M4A",
-                        "ba[ext=m4a]/ba/best",
+                        "bestaudio[ext=m4a]/bestaudio/best",
                         url,
                         isAudio = true
                     )
@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 bottomMargin = (8 * density).toInt()
             }
-            setOnClickListener { startDownload(url, formatId) }
+            setOnClickListener { startDownload(url, formatId, isAudio) }
         }
 
         val icon = ImageView(this).apply {
@@ -468,7 +468,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startDownload(url: String, formatId: String) {
+    private fun startDownload(url: String, formatId: String, isAudio: Boolean = false) {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val outFile = File(downloadDir, "Jamal_%(id)s.%(ext)s")
         val processId = "dl_${System.currentTimeMillis()}"
@@ -485,6 +485,9 @@ class MainActivity : AppCompatActivity() {
                 val request = YoutubeDLRequest(url)
                 request.addOption("-f", formatId)
                 request.addOption("-o", outFile.absolutePath)
+                if (!isAudio) {
+                    request.addOption("--merge-output-format", "mp4")
+                }
                 request.addOption("--restrict-filenames")
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
