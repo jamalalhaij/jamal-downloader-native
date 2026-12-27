@@ -337,7 +337,7 @@ class MainActivity : AppCompatActivity() {
             val apiUrl = "https://www.tikwm.com/api/url=" + URLEncoder.encode(url, "UTF-8")
             val urlObj = URL(apiUrl)
             connection = urlObj.openConnection() as HttpURLConnection
-            connection.apply {
+            connection?.apply {
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 connectTimeout = 15000
@@ -389,7 +389,7 @@ class MainActivity : AppCompatActivity() {
         try {
             val urlObj = URL(fileUrl)
             connection = urlObj.openConnection() as HttpURLConnection
-            connection.apply {
+            connection?.apply {
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 connectTimeout = 30000
