@@ -369,21 +369,24 @@ class MainActivity : AppCompatActivity() {
                         "HD",
                         "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best",
                         url,
-                        isAudio = false
+                        isAudio = false,
+                        qualityLabel = "HD"
                     )
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
                         "best[height<=480][ext=mp4]/best[height<=480]/worst[ext=mp4]/best",
                         url,
-                        isAudio = false
+                        isAudio = false,
+                        qualityLabel = "SD"
                     )
                     addDownloadButton(
                         "صوت فقط (Audio)",
-                        "M4A",
+                        "Audio",
                         "bestaudio[ext=m4a]/bestaudio/best",
                         url,
-                        isAudio = true
+                        isAudio = true,
+                        qualityLabel = "Audio"
                     )
                 }
             } catch (e: Exception) {
@@ -401,7 +404,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun addDownloadButton(label: String, badge: String, formatId: String, url: String, isAudio: Boolean) {
+    private fun addDownloadButton(label: String, badge: String, formatId: String, url: String, isAudio: Boolean, qualityLabel: String = badge) {
         val density = resources.displayMetrics.density
         val padH = (14 * density).toInt()
         val padV = (12 * density).toInt()
@@ -419,7 +422,7 @@ class MainActivity : AppCompatActivity() {
             ).apply {
                 bottomMargin = (8 * density).toInt()
             }
-            setOnClickListener { startDownload(url, formatId, isAudio) }
+            setOnClickListener { startDownload(url, formatId, isAudio, qualityLabel) }
         }
 
         val icon = ImageView(this).apply {
@@ -468,9 +471,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startDownload(url: String, formatId: String, isAudio: Boolean = false) {
+    private fun startDownload(url: String, formatId: String, isAudio: Boolean = false, qualityLabel: String = "HD") {
         val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val outFile = File(downloadDir, "Jamal_%(id)s.%(ext)s")
+        val outFile = File(downloadDir, "%(title).100s_%(id)s_$qualityLabel.%(ext)s")
         val processId = "dl_${System.currentTimeMillis()}"
         currentDownloadProcessId = processId
 
@@ -489,6 +492,7 @@ class MainActivity : AppCompatActivity() {
                     request.addOption("--merge-output-format", "mp4")
                 }
                 request.addOption("--restrict-filenames")
+                request.addOption("--no-overwrites")
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
                 request.addOption("--extractor-args", "youtube:player_client=android,web")
