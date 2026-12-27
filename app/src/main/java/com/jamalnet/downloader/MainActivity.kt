@@ -399,12 +399,12 @@ class MainActivity : AppCompatActivity() {
                 throw RuntimeException("HTTP error code: $responseCode")
             }
 
-            val fileLength = connection.contentLength
+            val contentLength = connection.contentLength.toLong()
             inputStream = connection.inputStream
             outputStream = java.io.FileOutputStream(outputFile)
 
             val data = ByteArray(8192)
-            var total: Long = 0
+            var totalBytesRead: Long = 0
             var count: Int
             var lastProgress = -1
 
@@ -414,11 +414,11 @@ class MainActivity : AppCompatActivity() {
                 }
                 count = inputStream.read(data)
                 if (count == -1) break
-                total += count.toLong()
+                totalBytesRead += count.toLong()
                 outputStream.write(data, 0, count)
 
-                if (fileLength > 0) {
-                    val progress = ((total * 100) / fileLength).toInt()
+                if (contentLength > 0L) {
+                    val progress = ((totalBytesRead * 100L) / contentLength).toInt()
                     if (progress != lastProgress) {
                         lastProgress = progress
                         runOnUiThread {
@@ -432,7 +432,7 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread {
                         if (currentDownloadProcessId == processId) {
                             progressBar.isIndeterminate = true
-                            tvStatus.text = "جاري التحميل ($qualityLabel)... ${total / 1024} KB"
+                            tvStatus.text = "جاري التحميل ($qualityLabel)... ${totalBytesRead / 1024} KB"
                         }
                     }
                 }
