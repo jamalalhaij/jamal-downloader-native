@@ -493,24 +493,44 @@ class MainActivity : AppCompatActivity() {
                 val request = YoutubeDLRequest(url)
                 val ffmpegAvailable = File(filesDir, "youtubedl/ffmpeg").exists()
 
-                when (qualityLabel) {
-                    "HD" -> {
-                        request.addOption("-f", "bv*+ba/b")
-                        request.addOption("--merge-output-format", "mp4")
+                if (url.contains("tiktok.com", ignoreCase = true)) {
+                    when (qualityLabel) {
+                        "HD" -> {
+                            request.addOption("-f", "best[format_id$=-0][ext=mp4]/best[ext=mp4]/best")
+                        }
+                        "SD" -> {
+                            request.addOption("-f", "best[format_id$=-0][vcodec^=h264][ext=mp4]/best[format_id$=-0][height<=720]/best[ext=mp4]/best")
+                        }
+                        "Audio" -> {
+                            request.addOption("-f", "ba/b")
+                            request.addOption("--extract-audio")
+                            request.addOption("--audio-format", "mp3")
+                            request.addOption("--audio-quality", "0")
+                        }
+                        else -> {
+                            request.addOption("-f", formatId)
+                        }
                     }
-                    "SD" -> {
-                        request.addOption("-f", "b[height<=480]/b[ext=mp4]/b/bv*[height<=480]+ba")
-                    }
-                    "Audio" -> {
-                        request.addOption("-f", "ba/b")
-                        request.addOption("--extract-audio")
-                        request.addOption("--audio-format", "mp3")
-                        request.addOption("--audio-quality", "0")
-                    }
-                    else -> {
-                        request.addOption("-f", formatId)
-                        if (!isAudio) {
+                } else {
+                    when (qualityLabel) {
+                        "HD" -> {
+                            request.addOption("-f", "bv*+ba/b")
                             request.addOption("--merge-output-format", "mp4")
+                        }
+                        "SD" -> {
+                            request.addOption("-f", "b[height<=480]/b[ext=mp4]/b/bv*[height<=480]+ba")
+                        }
+                        "Audio" -> {
+                            request.addOption("-f", "ba/b")
+                            request.addOption("--extract-audio")
+                            request.addOption("--audio-format", "mp3")
+                            request.addOption("--audio-quality", "0")
+                        }
+                        else -> {
+                            request.addOption("-f", formatId)
+                            if (!isAudio) {
+                                request.addOption("--merge-output-format", "mp4")
+                            }
                         }
                     }
                 }
@@ -530,10 +550,6 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--force-ipv4")
 
                 when {
-                    url.contains("tiktok.com", ignoreCase = true) -> {
-                        request.addOption("--add-header", "Referer: https://www.tiktok.com/")
-                        request.addOption("--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                    }
                     url.contains("facebook.com", ignoreCase = true) || url.contains("fb.watch", ignoreCase = true) -> {
                         request.addOption("--add-header", "Referer: https://www.facebook.com/")
                     }
