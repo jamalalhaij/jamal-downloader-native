@@ -353,7 +353,9 @@ class MainActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val info = YoutubeDL.getInstance().getInfo(url)
+                val infoRequest = YoutubeDLRequest(url)
+                infoRequest.addOption("--extractor-args", "youtube:player_client=android,web")
+                val info = YoutubeDL.getInstance().getInfo(infoRequest)
 
                 runOnUiThread {
                     layoutFormats.removeAllViews()
@@ -367,7 +369,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة عالية (فيديو + صوت)",
                         "HD",
-                        "best[ext=mp4]/best",
+                        "bestvideo+bestaudio/best",
                         url,
                         isAudio = false,
                         qualityLabel = "HD"
@@ -375,7 +377,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
-                        "worst[ext=mp4]/best[height<=480][ext=mp4]/best[height<=480]/best",
+                        "best[height<=480]/bestvideo[height<=480]+bestaudio/worst/best",
                         url,
                         isAudio = false,
                         qualityLabel = "SD"
@@ -383,7 +385,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "صوت فقط (Audio)",
                         "Audio",
-                        "bestaudio[ext=m4a]/bestaudio/best",
+                        "bestaudio/best",
                         url,
                         isAudio = true,
                         qualityLabel = "Audio"
@@ -490,18 +492,14 @@ class MainActivity : AppCompatActivity() {
 
                 when (qualityLabel) {
                     "HD" -> {
-                        if (ffmpegAvailable) {
-                            request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
-                            request.addOption("--merge-output-format", "mp4")
-                        } else {
-                            request.addOption("-f", "best[ext=mp4]/best")
-                        }
+                        request.addOption("-f", "bestvideo+bestaudio/best")
+                        request.addOption("--merge-output-format", "mp4")
                     }
                     "SD" -> {
-                        request.addOption("-f", "worst[ext=mp4]/best[height<=480][ext=mp4]/best[height<=480]/best")
+                        request.addOption("-f", "best[height<=480]/bestvideo[height<=480]+bestaudio/worst/best")
                     }
                     "Audio" -> {
-                        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+                        request.addOption("-f", "bestaudio/best")
                     }
                     else -> {
                         request.addOption("-f", formatId)
