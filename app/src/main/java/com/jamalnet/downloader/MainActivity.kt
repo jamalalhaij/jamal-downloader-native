@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
@@ -123,10 +124,13 @@ class MainActivity : AppCompatActivity() {
             try {
                 if (!ytdlInitialized) {
                     YoutubeDL.getInstance().init(applicationContext)
+                    try {
+                        FFmpeg.getInstance().init(applicationContext)
+                    } catch (_: Exception) {}
                 }
 
                 try {
-                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._NIGHTLY)
+                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._STABLE)
                     prefs.edit().putBoolean("ytdl_updated_once", true).apply()
                 } catch (_: Exception) {
                     if (forceUpdate) {
@@ -376,7 +380,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
-                        "b[height<=480]/bv*[height<=480]+ba/w/b",
+                        "b[height<=480]/b[ext=mp4]/b/bv*[height<=480]+ba",
                         url,
                         isAudio = false,
                         qualityLabel = "SD"
@@ -495,7 +499,7 @@ class MainActivity : AppCompatActivity() {
                         request.addOption("--merge-output-format", "mp4")
                     }
                     "SD" -> {
-                        request.addOption("-f", "b[height<=480]/bv*[height<=480]+ba/w/b")
+                        request.addOption("-f", "b[height<=480]/b[ext=mp4]/b/bv*[height<=480]+ba")
                     }
                     "Audio" -> {
                         request.addOption("-f", "ba/b")
@@ -514,7 +518,7 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
                 request.addOption("--socket-timeout", "30")
-                request.addOption("--retries", "15")
+                request.addOption("--retries", "5")
                 request.addOption("--fragment-retries", "15")
                 request.addOption("--force-ipv4")
 
