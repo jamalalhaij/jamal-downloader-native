@@ -336,7 +336,8 @@ class MainActivity : AppCompatActivity() {
         try {
             val apiUrl = "https://www.tikwm.com/api/url=" + URLEncoder.encode(url, "UTF-8")
             val urlObj = URL(apiUrl)
-            connection = (urlObj.openConnection() as HttpURLConnection).apply {
+            connection = urlObj.openConnection() as HttpURLConnection
+            connection.apply {
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 connectTimeout = 15000
@@ -387,7 +388,9 @@ class MainActivity : AppCompatActivity() {
         var outputStream: java.io.FileOutputStream? = null
         try {
             val urlObj = URL(fileUrl)
-            connection = (urlObj.openConnection() as HttpURLConnection).apply {
+            connection = urlObj.openConnection() as HttpURLConnection
+            connection.apply {
+                requestMethod = "GET"
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 connectTimeout = 30000
                 readTimeout = 30000
@@ -399,7 +402,7 @@ class MainActivity : AppCompatActivity() {
                 throw RuntimeException("HTTP error code: $responseCode")
             }
 
-            val contentLength = connection.contentLength.toLong()
+            val totalLength: Long = connection.contentLengthLong
             inputStream = connection.inputStream
             outputStream = java.io.FileOutputStream(outputFile)
 
@@ -417,8 +420,8 @@ class MainActivity : AppCompatActivity() {
                 totalBytesRead += count.toLong()
                 outputStream.write(data, 0, count)
 
-                if (contentLength > 0L) {
-                    val progress = ((totalBytesRead * 100L) / contentLength).toInt()
+                if (totalLength > 0L) {
+                    val progress = ((totalBytesRead * 100.0) / totalLength.toDouble()).toInt()
                     if (progress != lastProgress) {
                         lastProgress = progress
                         runOnUiThread {
