@@ -125,15 +125,13 @@ class MainActivity : AppCompatActivity() {
                     YoutubeDL.getInstance().init(applicationContext)
                 }
 
-                if (shouldUpdate) {
-                    try {
-                        YoutubeDL.getInstance().updateYoutubeDL(applicationContext)
-                        prefs.edit().putBoolean("ytdl_updated_once", true).apply()
-                    } catch (_: Exception) {
+                try {
+                    YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel._NIGHTLY)
+                    prefs.edit().putBoolean("ytdl_updated_once", true).apply()
+                } catch (_: Exception) {
+                    if (forceUpdate) {
                         runOnUiThread {
-                            if (forceUpdate) {
-                                Toast.makeText(this, "تعذر التحديث، تأكد من اتصال الإنترنت", Toast.LENGTH_SHORT).show()
-                            }
+                            Toast.makeText(this, "تعذر التحديث، تأكد من اتصال الإنترنت", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -354,7 +352,8 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val infoRequest = YoutubeDLRequest(url)
-                infoRequest.addOption("--extractor-args", "youtube:player_client=android,web")
+                infoRequest.addOption("--ignore-no-formats-error")
+                infoRequest.addOption("--no-check-formats")
                 val info = YoutubeDL.getInstance().getInfo(infoRequest)
 
                 runOnUiThread {
@@ -369,7 +368,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة عالية (فيديو + صوت)",
                         "HD",
-                        "bestvideo+bestaudio/best",
+                        "bv*+ba/b",
                         url,
                         isAudio = false,
                         qualityLabel = "HD"
@@ -377,7 +376,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
-                        "best[height<=480]/bestvideo[height<=480]+bestaudio/worst/best",
+                        "b[height<=480]/bv*[height<=480]+ba/w/b",
                         url,
                         isAudio = false,
                         qualityLabel = "SD"
@@ -385,7 +384,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "صوت فقط (Audio)",
                         "Audio",
-                        "bestaudio/best",
+                        "ba/b",
                         url,
                         isAudio = true,
                         qualityLabel = "Audio"
@@ -492,14 +491,14 @@ class MainActivity : AppCompatActivity() {
 
                 when (qualityLabel) {
                     "HD" -> {
-                        request.addOption("-f", "bestvideo+bestaudio/best")
+                        request.addOption("-f", "bv*+ba/b")
                         request.addOption("--merge-output-format", "mp4")
                     }
                     "SD" -> {
-                        request.addOption("-f", "best[height<=480]/bestvideo[height<=480]+bestaudio/worst/best")
+                        request.addOption("-f", "b[height<=480]/bv*[height<=480]+ba/w/b")
                     }
                     "Audio" -> {
-                        request.addOption("-f", "bestaudio/best")
+                        request.addOption("-f", "ba/b")
                     }
                     else -> {
                         request.addOption("-f", formatId)
@@ -514,7 +513,6 @@ class MainActivity : AppCompatActivity() {
                 request.addOption("--no-overwrites")
                 request.addOption("--no-check-certificates")
                 request.addOption("--no-warnings")
-                request.addOption("--extractor-args", "youtube:player_client=android,web")
                 request.addOption("--socket-timeout", "30")
                 request.addOption("--retries", "15")
                 request.addOption("--fragment-retries", "15")
