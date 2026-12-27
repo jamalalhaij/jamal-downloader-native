@@ -367,7 +367,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة عالية (فيديو + صوت)",
                         "HD",
-                        "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best",
+                        "best[ext=mp4]/best",
                         url,
                         isAudio = false,
                         qualityLabel = "HD"
@@ -375,7 +375,7 @@ class MainActivity : AppCompatActivity() {
                     addDownloadButton(
                         "جودة خفيفة (توفير الباقة)",
                         "SD",
-                        "best[height<=480][ext=mp4]/best[height<=480]/worst[ext=mp4]/best",
+                        "worst[ext=mp4]/best[height<=480][ext=mp4]/best[height<=480]/best",
                         url,
                         isAudio = false,
                         qualityLabel = "SD"
@@ -486,11 +486,32 @@ class MainActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val request = YoutubeDLRequest(url)
-                request.addOption("-f", formatId)
-                request.addOption("-o", outFile.absolutePath)
-                if (!isAudio) {
-                    request.addOption("--merge-output-format", "mp4")
+                val ffmpegAvailable = File(filesDir, "youtubedl/ffmpeg").exists()
+
+                when (qualityLabel) {
+                    "HD" -> {
+                        if (ffmpegAvailable) {
+                            request.addOption("-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best")
+                            request.addOption("--merge-output-format", "mp4")
+                        } else {
+                            request.addOption("-f", "best[ext=mp4]/best")
+                        }
+                    }
+                    "SD" -> {
+                        request.addOption("-f", "worst[ext=mp4]/best[height<=480][ext=mp4]/best[height<=480]/best")
+                    }
+                    "Audio" -> {
+                        request.addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
+                    }
+                    else -> {
+                        request.addOption("-f", formatId)
+                        if (!isAudio) {
+                            request.addOption("--merge-output-format", "mp4")
+                        }
+                    }
                 }
+
+                request.addOption("-o", outFile.absolutePath)
                 request.addOption("--restrict-filenames")
                 request.addOption("--no-overwrites")
                 request.addOption("--no-check-certificates")
